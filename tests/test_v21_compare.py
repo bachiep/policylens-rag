@@ -35,15 +35,15 @@ def v21_client() -> Iterator[TestClient]:
 
 
 def test_version_and_studio_v21_ui_contract(v21_client: TestClient) -> None:
-    assert __version__ == "2.1.0"
+    assert __version__ == "2.2.0"
     health = v21_client.get("/health")
     assert health.status_code == 200
-    assert health.json()["version"] == "2.1.0"
+    assert health.json()["version"] == "2.2.0"
 
     resp = v21_client.get("/")
     assert resp.status_code == 200
     html = resp.text
-    assert "v2.1.0" in html
+    assert "v2.2.0" in html
     assert "/v1/query/compare" in html
     assert "A/B Mode Compare" in html
     assert "resetSourceSpanHighlighter" in html

@@ -54,7 +54,7 @@ flowchart LR
 | Language & Runtime | Python 3.13 | Type-safe async backend (`asyncio`, `unicodedata`) |
 | API & Schemas | FastAPI, Uvicorn, Pydantic v2, `pydantic-settings` | REST APIs, SSE `/v1/query/stream`, `/health`, static studio |
 | Embeddings & Vector/Sparse Search | `fastembed` (`onnxruntime`), `qdrant-client`, `rank-bm25`, `numpy` | Quantized multilingual ONNX cosine + BM25 sparse + RRF |
-| HTTP & Cloud Providers | `httpx` | Async OpenAI / Gemini / Ollama / Jina / Cohere adapters |
+| HTTP & Cloud Providers | `httpx` | Async Gemini Interactions v1 (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`), OpenAI, Ollama, Jina, Cohere |
 | Web Consoles | Built-in RAG Studio (`GET /`) + optional Streamlit (`8501`) | Grounded Q&A, span highlighter, live ingestion, eval explorer |
 | GPU Training Notebook | PyTorch AMP `fp16`, `sentence-transformers`, `optimum` | Colab/Kaggle T4 Cross-Encoder fine-tuning & INT8 ONNX export |
 | Testing & Tooling | `pytest`, `pytest-asyncio`, `ruff`, Docker Compose | Deterministic `$0` CI test suite, linting, containerized stack |
@@ -108,7 +108,7 @@ curl -X POST http://localhost:8301/v1/query \
   -d '{"query": "FIN-POL-03 định mức phụ cấp ăn uống công tác nội địa là bao nhiêu?", "retrieval_mode": "hybrid_rrf_rerank"}'
 ```
 
-> **Live Cloud / Zero-Download Modes:** By default `.env.example` sets `EMBEDDING_PROVIDER=fastembed` (local quantized CPU ONNX) and `LLM_PROVIDER=local` so ingestion, serving, and evals run at `$0.00` API cost. Set `EMBEDDING_PROVIDER=hash` for offline/CI runs without model weights, or set `LLM_PROVIDER=gemini` / `openai` / `ollama` in `.env` to switch generation providers with zero code changes.
+> **Live Cloud / Zero-Download Modes:** By default `.env.example` sets `EMBEDDING_PROVIDER=fastembed` (local quantized CPU ONNX) and `LLM_PROVIDER=local` so ingestion, serving, and evals run at `$0.00` API cost. Set `EMBEDDING_PROVIDER=hash` for offline/CI runs without model weights, or set `LLM_PROVIDER=gemini` (uses GA Gemini Interactions API `POST /v1/interactions` with `x-goog-api-key` + `Api-Revision: 2026-05-20`, resolving default/legacy model IDs to `gemini-4-hydrogen` while preserving `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`), `openai`, or `ollama` in `.env` with zero code changes.
 
 ### Interactive UI & API Previews & 1-Click Collections
 
@@ -136,29 +136,53 @@ curl -X POST http://localhost:8301/v1/query \
 ruff check .
 EMBEDDING_PROVIDER=hash pytest -v
 ```
-All **38** automated tests (**37** deterministic `$0` CI tests under `EMBEDDING_PROVIDER=hash`, plus **1** live ONNX semantic smoke test) execute cleanly with mock HTTP transports and in-memory Qdrant—covering Unicode NFC normalization, chunker character-span invariants, SHA-256 idempotent ingestion, `FastEmbedMultilingualProvider` lazy async loading & dimension mismatch recovery, BM25 code tokenization, RRF fusion, Markdown synthesis cleanup, live upload/chunk/eval/compare endpoints, rank-delta A/B comparison, citation hallucination filtering, SSE streaming, and benchmark release gates.
+All **43** automated tests (**42** deterministic `$0` CI tests under `EMBEDDING_PROVIDER=hash`, plus **1** live ONNX semantic smoke test) execute cleanly with mock HTTP transports and in-memory Qdrant—covering Unicode NFC normalization, chunker character-span invariants, SHA-256 idempotent ingestion, `FastEmbedMultilingualProvider` lazy async loading & dimension mismatch recovery, BM25 code tokenization, RRF fusion, Markdown synthesis cleanup, Gemini Interactions API v1 schema/header/key-redaction contracts & model resolution, paired bootstrap CI determinism, live upload/chunk/eval/compare endpoints, rank-delta A/B comparison, citation hallucination filtering, SSE streaming, and benchmark release gates.
 
 ### Run 35-Query Quantitative Evaluation Harness
 ```bash
 # Retrieval & abstention benchmark using fastembed CPU ONNX + local extractive mode
 python -m evals.run_eval
+
+# Optional live cloud generation benchmark (writes evals/results/cloud_gemini_summary.json & _report.md)
+LLM_PROVIDER=gemini python -m evals.run_eval
 ```
 
-> **Evaluation Scope Note:** This harness benchmarks **hybrid retrieval & abstention guardrails** on an internal 35-query bilingual policy dataset (`evals/dataset.jsonl`: 28 in-scope + 7 out-of-scope traps) using `fastembed` CPU ONNX (`paraphrase-multilingual-MiniLM-L12-v2`), `rank-bm25` (with lightweight EN/VI domain concept bridges), `LocalCrossScorerReranker`, and `LocalExtractiveLLMClient` at `$0` API cost. To evaluate end-to-end cloud LLM generation, configure `LLM_PROVIDER=gemini` or `openai` with a live API key.
+> **Evaluation Scope Note:** This harness benchmarks **hybrid retrieval & abstention guardrails** on an internal 35-query bilingual policy dataset (`evals/dataset.jsonl`: 28 in-scope + 7 out-of-scope traps) using `fastembed` CPU ONNX (`paraphrase-multilingual-MiniLM-L12-v2`), `rank-bm25` (with lightweight EN/VI domain concept bridges), `LocalCrossScorerReranker`, and `LocalExtractiveLLMClient` at `$0` API cost. When run with `LLM_PROVIDER != "local"` (e.g., `gemini` on `gemini-4-hydrogen` or `gemini-3.5-flash-lite`), `evals.run_eval` also writes `evals/results/cloud_<provider>_summary.json` and `cloud_<provider>_report.md` alongside the deterministic baseline.
 
 Measured output from `evals/results/benchmark_report.md` across `evals/dataset.jsonl`:
 
 | Configuration | HitRate@5 | Recall@5 | MRR@10 | CitationPrecision | AbstentionAcc | p50 (ms) | p95 (ms) | Est. Cloud $/1k req |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `dense_only` | 0.8214 | 0.8036 | 0.6009 | 0.5536 | 0.6857 | 60.02 | 115.92 | $0.1051 |
-| `hybrid_rrf` | 0.9643 | 0.9643 | 0.8152 | 0.8036 | 0.8857 | 93.03 | 170.41 | $0.1509 |
-| `hybrid_rrf_rerank` | 1.0000 | 1.0000 | 0.9821 | 0.9583 | 1.0000 | 88.72 | 163.43 | $0.1825 |
+| `dense_only` | 0.8214 | 0.8036 | 0.6009 | 0.5536 | 0.6857 | 29.50 | 47.50 | $0.1051 |
+| `hybrid_rrf` | 0.9643 | 0.9643 | 0.8152 | 0.8036 | 0.8857 | 45.91 | 106.44 | $0.1509 |
+| `hybrid_rrf_rerank` | 1.0000 | 1.0000 | 0.9821 | 0.9583 | 1.0000 | 78.21 | 122.18 | $0.1825 |
+
+#### Paired Bootstrap 95% Confidence Intervals (`1,000` resamples, `seed=42`, `n=28` in-scope queries)
+
+| Configuration / Comparison | HitRate@5 (Mean) | HitRate@5 95% CI | MRR@10 (Mean) | MRR@10 95% CI |
+| :--- | :---: | :---: | :---: | :---: |
+| `dense_only` | 0.8214 | `[0.6786, 0.9643]` | 0.6009 | `[0.4547, 0.7363]` |
+| `hybrid_rrf` | 0.9643 | `[0.8929, 1.0000]` | 0.8152 | `[0.6919, 0.9224]` |
+| `hybrid_rrf_rerank` | 1.0000 | `[1.0000, 1.0000]` | 0.9821 | `[0.9464, 1.0000]` |
+| `Δ (hybrid_rrf - dense_only)` | +0.1429 | `[+0.0357, +0.2857]` | +0.2143 | `[+0.1298, +0.3048]` |
+| `Δ (hybrid_rrf_rerank - dense_only)` | +0.1786 | `[+0.0357, +0.3214]` | +0.3812 | `[+0.2470, +0.5275]` |
+
+#### Per-Language Retrieval & Abstention Breakdown (`vi` vs `en`)
+
+| Configuration | Language | Queries (In-Scope / Traps) | HitRate@5 | MRR@10 | AbstentionAcc |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `dense_only` | `vi` | 18 (15 / 3) | 0.7333 | 0.4994 | 0.6111 |
+| `dense_only` | `en` | 17 (13 / 4) | 0.9231 | 0.7179 | 0.7647 |
+| `hybrid_rrf` | `vi` | 18 (15 / 3) | 0.9333 | 0.7417 | 0.8333 |
+| `hybrid_rrf` | `en` | 17 (13 / 4) | 1.0000 | 0.9000 | 0.9412 |
+| `hybrid_rrf_rerank` | `vi` | 18 (15 / 3) | 1.0000 | 1.0000 | 1.0000 |
+| `hybrid_rrf_rerank` | `en` | 17 (13 / 4) | 1.0000 | 0.9615 | 1.0000 |
 
 **Key Findings:**
-1. Pure multilingual dense retrieval (`dense_only`, `paraphrase-multilingual-MiniLM-L12-v2`) achieves `0.8214` `HitRate@5` and `0.6009` `MRR@10` due to missed exact policy codes (`SEC-POL-04`, `FIN-POL-03`) and 128-token chunk truncation.
-2. Fusing code-preserving BM25 with ONNX dense vectors (`hybrid_rrf`) lifts `HitRate@5` (`0.8214 -> 0.9643`), `Recall@5` (`0.8036 -> 0.9643`), and `MRR@10` (`0.6009 -> 0.8152`).
-3. Adding second-stage reranking (`hybrid_rrf_rerank`) pushes `HitRate@5` & `Recall@5` to `1.0000`, `MRR@10` to `0.9821`, `CitationPrecision` to `0.9583`, and `AbstentionAcc` to `1.0000` (`7/7` out-of-scope traps blocked, `0` false abstentions) at `88.72 ms` median CPU latency.
-4. Full JSON, per-query diagnostic, and Markdown artifacts are saved to `evals/results/` and rendered live in Tab 3 of the RAG Studio console (`/v1/evals/latest`).
+1. Pure multilingual dense retrieval (`dense_only`, `paraphrase-multilingual-MiniLM-L12-v2`) drops sharply on Vietnamese policy queries (`HitRate@5 = 0.7333`, `MRR@10 = 0.4994`) compared to English (`HitRate@5 = 0.9231`, `MRR@10 = 0.7179`) due to missed exact policy codes (`SEC-POL-04`, `FIN-POL-03`) and subword dilution.
+2. Fusing code-preserving BM25 with ONNX dense vectors (`hybrid_rrf`) yields a statistically significant paired gain over `dense_only`: `+0.1429` `HitRate@5` (`95% CI [+0.0357, +0.2857]`) and `+0.2143` `MRR@10` (`95% CI [+0.1298, +0.3048]`).
+3. Adding second-stage reranking (`hybrid_rrf_rerank`) achieves `+0.1786` `HitRate@5` (`95% CI [+0.0357, +0.3214]`) and `+0.3812` `MRR@10` (`95% CI [+0.2470, +0.5275]`) over `dense_only`, closing the VI/EN gap (`vi` `MRR@10 = 1.0000`, `en` `MRR@10 = 0.9615`, `AbstentionAcc = 1.0000` with `7/7` traps blocked and `0` false abstentions) at `78.21 ms` median CPU latency.
+4. Full JSON, paired bootstrap CIs, per-language diagnostics, and Markdown reports are saved to `evals/results/` and served via `/v1/evals/latest`.
 
 ---
 
@@ -185,7 +209,7 @@ policylens-rag/
 │   └── ui/
 │       ├── static/index.html    # Built-in RAG Studio web UI (GET /)
 │       └── app.py               # Optional Streamlit Citation Inspector (port 8501)
-├── tests/                       # 38 unit & integration tests (37 hash-mode CI + 1 live ONNX smoke)
+├── tests/                       # 43 unit & integration tests (42 hash-mode CI + 1 live ONNX smoke)
 ├── Dockerfile
 ├── docker-compose.yml
 └── pyproject.toml

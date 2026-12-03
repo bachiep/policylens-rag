@@ -1,8 +1,12 @@
 {
-  "generated_at": "2026-11-18T04:40:30.710837+00:00",
+  "generated_at": "2026-12-03T18:09:36.654358+00:00",
   "embedding_provider": "fastembed",
   "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
   "embedding_dim": 384,
+  "llm_provider": "local",
+  "llm_model": "local-extractive-v1",
   "abstention_threshold": 0.34,
-  "dataset_queries": 35
+  "dataset_queries": 35,
+  "bootstrap_resamples": 1000,
+  "bootstrap_seed": 42
 }

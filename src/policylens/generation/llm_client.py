@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from policylens.config import Settings
+from policylens.config import DEFAULT_GEMINI_MODEL, Settings, resolve_gemini_model
 from policylens.prompts.rag_qa_v1 import build_rag_messages, estimate_tokens
 from policylens.retrieval.bm25 import tokenize_for_bm25
 from policylens.retrieval.embeddings import extract_concept_ids
@@ -307,19 +307,31 @@ class OpenAICompatibleLLMClient(BaseLLMClient):
         raise RuntimeError(f"LLM generation failed after retries: {last_error}")
 
 
+GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1/interactions"
+GEMINI_API_REVISION = "2026-05-20"
+_TRANSIENT_HTTP_STATUS = frozenset({429, 500, 502, 503, 504})
+_MAX_RETRY_BACKOFF_SECONDS = 4.0
+
+
+def _redact_secret(message: str, secret: str | None) -> str:
+    if secret and secret in message:
+        return message.replace(secret, "[REDACTED]")
+    return message
+
+
 class GeminiLLMClient(BaseLLMClient):
-    """Async Gemini API client with structured JSON output and retries."""
+    """Async Gemini Interactions API v1 client with structured JSON output and retries."""
 
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-2.0-flash",
+        model_name: str = DEFAULT_GEMINI_MODEL,
         timeout: float = 20.0,
         max_retries: int = 2,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.api_key = api_key
-        self.model_name = model_name
+        self.model_name = resolve_gemini_model(model_name)
         self.timeout = timeout
         self.max_retries = max_retries
         self.transport = transport
@@ -329,35 +341,89 @@ class GeminiLLMClient(BaseLLMClient):
         system_msg = messages[0]["content"]
         user_msg = messages[1]["content"]
 
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model_name}:generateContent?key={self.api_key}"
-        )
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.api_key,
+            "Api-Revision": GEMINI_API_REVISION,
+        }
         payload = {
-            "system_instruction": {"parts": [{"text": system_msg}]},
-            "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
-            "generationConfig": {
-                "temperature": 0.1,
-                "responseMimeType": "application/json",
+            "model": self.model_name,
+            "system_instruction": system_msg,
+            "input": user_msg,
+            "store": False,
+            "response_format": {
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "answer": {"type": "string"},
+                        "cited_chunk_ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                        },
+                    },
+                    "required": ["answer", "cited_chunk_ids"],
+                },
             },
         }
 
-        last_error: Exception | None = None
+        last_error = "unknown error"
         async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
             for attempt in range(self.max_retries + 1):
                 try:
-                    resp = await client.post(url, json=payload)
-                    resp.raise_for_status()
-                    data = resp.json()
-                    raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-                    meta = data.get("usageMetadata", {})
-                    answer, cited_ids = _parse_json_answer(raw_text, chunks)
-                    prompt_tokens = int(
-                        meta.get("promptTokenCount")
-                        or sum(estimate_tokens(m["content"]) for m in messages)
+                    resp = await client.post(
+                        GEMINI_INTERACTIONS_URL,
+                        headers=headers,
+                        json=payload,
                     )
-                    completion_tokens = int(
-                        meta.get("candidatesTokenCount") or estimate_tokens(answer)
+                    if resp.status_code in _TRANSIENT_HTTP_STATUS:
+                        last_error = f"HTTP {resp.status_code}"
+                        if attempt < self.max_retries:
+                            await asyncio.sleep(
+                                min(_MAX_RETRY_BACKOFF_SECONDS, 0.5 * (2**attempt))
+                            )
+                            continue
+                        break
+                    if resp.status_code >= 400:
+                        body_preview = _redact_secret(resp.text[:200].strip(), self.api_key)
+                        last_error = (
+                            f"HTTP {resp.status_code}: {body_preview}"
+                            if body_preview
+                            else f"HTTP {resp.status_code}"
+                        )
+                        break
+
+                    data = resp.json()
+                    text_parts: list[str] = []
+                    for step in data.get("steps", []):
+                        if isinstance(step, dict) and step.get("type") == "model_output":
+                            for part in step.get("content", []):
+                                if isinstance(part, dict):
+                                    piece = str(part.get("text", ""))
+                                    if piece:
+                                        text_parts.append(piece)
+
+                    raw_text = "".join(text_parts).strip()
+                    if not raw_text:
+                        raise ValueError("Gemini Interactions response contained empty output.")
+
+                    answer, cited_ids = _parse_json_answer(raw_text, chunks)
+                    if not answer:
+                        raise ValueError("Gemini Interactions output resolved to empty answer.")
+
+                    usage = data.get("usage") or {}
+                    raw_in = usage.get("total_input_tokens")
+                    raw_out = usage.get("total_output_tokens")
+                    prompt_tokens = (
+                        int(raw_in)
+                        if raw_in is not None and int(raw_in) > 0
+                        else sum(estimate_tokens(m["content"]) for m in messages)
+                    )
+                    completion_tokens = (
+                        int(raw_out)
+                        if raw_out is not None and int(raw_out) > 0
+                        else estimate_tokens(answer)
                     )
                     return LLMGenerationResult(
                         answer=answer,
@@ -366,12 +432,15 @@ class GeminiLLMClient(BaseLLMClient):
                         completion_tokens=completion_tokens,
                         model_name=self.model_name,
                     )
-                except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
-                    last_error = exc
+                except (httpx.TransportError, KeyError, IndexError, TypeError, ValueError) as exc:
+                    last_error = _redact_secret(str(exc) or exc.__class__.__name__, self.api_key)
                     if attempt < self.max_retries:
-                        await asyncio.sleep(0.5 * (2**attempt))
+                        await asyncio.sleep(
+                            min(_MAX_RETRY_BACKOFF_SECONDS, 0.5 * (2**attempt))
+                        )
 
-        raise RuntimeError(f"Gemini generation failed after retries: {last_error}")
+        safe_err = _redact_secret(last_error, self.api_key)
+        raise RuntimeError(f"Gemini generation failed after retries: {safe_err}")
 
 
 def build_llm_client(settings: Settings) -> BaseLLMClient:
@@ -393,10 +462,11 @@ def build_llm_client(settings: Settings) -> BaseLLMClient:
             timeout=settings.llm_timeout_seconds,
             max_retries=settings.llm_max_retries,
         )
-    if settings.llm_provider == "gemini" and settings.gemini_api_key:
+    gemini_key = (settings.gemini_api_key or settings.llm_api_key or "").strip()
+    if settings.llm_provider == "gemini" and gemini_key:
         return GeminiLLMClient(
-            api_key=settings.gemini_api_key,
-            model_name=settings.llm_model,
+            api_key=gemini_key,
+            model_name=resolve_gemini_model(settings.llm_model),
             timeout=settings.llm_timeout_seconds,
             max_retries=settings.llm_max_retries,
         )

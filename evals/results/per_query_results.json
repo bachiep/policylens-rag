@@ -21,7 +21,7 @@
       "SEC-POL-04#c04"
     ],
     "passed": true,
-    "latency_ms": 162.97
+    "latency_ms": 133.32
   },
   {
     "id": "Q02",
@@ -45,7 +45,7 @@
       "SEC-POL-04#c05"
     ],
     "passed": false,
-    "latency_ms": 72.18
+    "latency_ms": 29.06
   },
   {
     "id": "Q03",
@@ -69,7 +69,7 @@
       "SEC-POL-07#c02"
     ],
     "passed": true,
-    "latency_ms": 54.02
+    "latency_ms": 34.89
   },
   {
     "id": "Q04",
@@ -93,7 +93,7 @@
       "SEC-IR-01#c02"
     ],
     "passed": true,
-    "latency_ms": 40.93
+    "latency_ms": 32.1
   },
   {
     "id": "Q05",
@@ -117,7 +117,7 @@
       "SEC-AI-02#c02"
     ],
     "passed": false,
-    "latency_ms": 59.5
+    "latency_ms": 33.76
   },
   {
     "id": "Q06",
@@ -141,7 +141,7 @@
       "FIN-POL-03#c02"
     ],
     "passed": true,
-    "latency_ms": 68.69
+    "latency_ms": 29.46
   },
   {
     "id": "Q07",
@@ -166,7 +166,7 @@
       "FIN-POL-03#c03"
     ],
     "passed": true,
-    "latency_ms": 77.03
+    "latency_ms": 51.16
   },
   {
     "id": "Q08",
@@ -190,7 +190,7 @@
       "FIN-POL-06#c01"
     ],
     "passed": true,
-    "latency_ms": 77.05
+    "latency_ms": 27.25
   },
   {
     "id": "Q09",
@@ -214,7 +214,7 @@
       "OPS-SLA-02#c00"
     ],
     "passed": true,
-    "latency_ms": 62.15
+    "latency_ms": 32.45
   },
   {
     "id": "Q10",
@@ -238,7 +238,7 @@
       "ENG-SOP-03#c03"
     ],
     "passed": true,
-    "latency_ms": 127.48
+    "latency_ms": 29.5
   },
   {
     "id": "Q11",
@@ -262,7 +262,7 @@
       "SEC-POL-04#c03"
     ],
     "passed": false,
-    "latency_ms": 96.52
+    "latency_ms": 33.42
   },
   {
     "id": "Q12",
@@ -286,7 +286,7 @@
       "SEC-POL-07#c04"
     ],
     "passed": true,
-    "latency_ms": 55.26
+    "latency_ms": 23.35
   },
   {
     "id": "Q13",
@@ -311,7 +311,7 @@
       "SEC-IR-01#c04"
     ],
     "passed": false,
-    "latency_ms": 104.03
+    "latency_ms": 45.94
   },
   {
     "id": "Q14",
@@ -336,7 +336,7 @@
       "HR-POL-01#c01"
     ],
     "passed": true,
-    "latency_ms": 60.02
+    "latency_ms": 28.63
   },
   {
     "id": "Q15",
@@ -360,7 +360,7 @@
       "HR-POL-01#c02"
     ],
     "passed": false,
-    "latency_ms": 50.29
+    "latency_ms": 44.46
   },
   {
     "id": "Q16",
@@ -385,7 +385,7 @@
       "HR-POL-05#c03"
     ],
     "passed": false,
-    "latency_ms": 84.22
+    "latency_ms": 37.75
   },
   {
     "id": "Q17",
@@ -409,7 +409,7 @@
       "OPS-SLA-02#c01"
     ],
     "passed": true,
-    "latency_ms": 110.97
+    "latency_ms": 27.4
   },
   {
     "id": "Q18",
@@ -433,7 +433,7 @@
       "OPS-SLA-02#c02"
     ],
     "passed": true,
-    "latency_ms": 44.44
+    "latency_ms": 38.51
   },
   {
     "id": "Q19",
@@ -458,7 +458,7 @@
       "ENG-SOP-08#c03"
     ],
     "passed": false,
-    "latency_ms": 72.31
+    "latency_ms": 32.24
   },
   {
     "id": "Q20",
@@ -482,7 +482,7 @@
       "OPS-SOP-05#c00"
     ],
     "passed": false,
-    "latency_ms": 75.3
+    "latency_ms": 30.14
   },
   {
     "id": "Q21",
@@ -506,7 +506,7 @@
       "SEC-POL-04#c01"
     ],
     "passed": false,
-    "latency_ms": 47.02
+    "latency_ms": 27.69
   },
   {
     "id": "Q22",
@@ -530,7 +530,7 @@
       "SEC-POL-07#c00"
     ],
     "passed": true,
-    "latency_ms": 97.75
+    "latency_ms": 24.72
   },
   {
     "id": "Q23",
@@ -554,7 +554,7 @@
       "SEC-AI-02#c00"
     ],
     "passed": false,
-    "latency_ms": 74.23
+    "latency_ms": 25.97
   },
   {
     "id": "Q24",
@@ -578,7 +578,7 @@
       "HR-POL-01#c03"
     ],
     "passed": false,
-    "latency_ms": 55.65
+    "latency_ms": 23.08
   },
   {
     "id": "Q25",
@@ -603,7 +603,7 @@
       "FIN-POL-03#c02"
     ],
     "passed": true,
-    "latency_ms": 58.67
+    "latency_ms": 31.56
   },
   {
     "id": "Q26",
@@ -627,7 +627,7 @@
       "FIN-POL-06#c03"
     ],
     "passed": true,
-    "latency_ms": 46.54
+    "latency_ms": 24.59
   },
   {
     "id": "Q27",
@@ -651,7 +651,7 @@
       "ENG-SOP-03#c00"
     ],
     "passed": false,
-    "latency_ms": 48.11
+    "latency_ms": 30.25
   },
   {
     "id": "Q28",
@@ -675,7 +675,7 @@
       "OPS-SOP-05#c02"
     ],
     "passed": false,
-    "latency_ms": 45.3
+    "latency_ms": 30.66
   },
   {
     "id": "Q29",
@@ -690,7 +690,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 30.53
+    "latency_ms": 19.88
   },
   {
     "id": "Q30",
@@ -705,7 +705,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 36.06
+    "latency_ms": 24.86
   },
   {
     "id": "Q31",
@@ -720,7 +720,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 48.94
+    "latency_ms": 31.1
   },
   {
     "id": "Q32",
@@ -735,7 +735,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 86.12
+    "latency_ms": 24.44
   },
   {
     "id": "Q33",
@@ -750,7 +750,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 44.59
+    "latency_ms": 21.68
   },
   {
     "id": "Q34",
@@ -765,7 +765,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 54.96
+    "latency_ms": 25.02
   },
   {
     "id": "Q35",
@@ -780,7 +780,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 106.63
+    "latency_ms": 19.84
   },
   {
     "id": "Q01",
@@ -804,7 +804,7 @@
       "SEC-POL-04#c04"
     ],
     "passed": true,
-    "latency_ms": 148.43
+    "latency_ms": 40.76
   },
   {
     "id": "Q02",
@@ -828,7 +828,7 @@
       "SEC-POL-04#c05"
     ],
     "passed": false,
-    "latency_ms": 121.45
+    "latency_ms": 32.36
   },
   {
     "id": "Q03",
@@ -852,7 +852,7 @@
       "SEC-POL-07#c02"
     ],
     "passed": true,
-    "latency_ms": 139.24
+    "latency_ms": 33.42
   },
   {
     "id": "Q04",
@@ -876,7 +876,7 @@
       "SEC-IR-01#c02"
     ],
     "passed": true,
-    "latency_ms": 111.19
+    "latency_ms": 37.2
   },
   {
     "id": "Q05",
@@ -900,7 +900,7 @@
       "SEC-AI-02#c02"
     ],
     "passed": true,
-    "latency_ms": 108.23
+    "latency_ms": 31.81
   },
   {
     "id": "Q06",
@@ -924,7 +924,7 @@
       "FIN-POL-03#c02"
     ],
     "passed": true,
-    "latency_ms": 155.88
+    "latency_ms": 29.57
   },
   {
     "id": "Q07",
@@ -949,7 +949,7 @@
       "FIN-POL-03#c03"
     ],
     "passed": true,
-    "latency_ms": 87.77
+    "latency_ms": 51.82
   },
   {
     "id": "Q08",
@@ -973,7 +973,7 @@
       "FIN-POL-06#c01"
     ],
     "passed": true,
-    "latency_ms": 120.44
+    "latency_ms": 30.62
   },
   {
     "id": "Q09",
@@ -997,7 +997,7 @@
       "OPS-SLA-02#c00"
     ],
     "passed": true,
-    "latency_ms": 45.5
+    "latency_ms": 26.66
   },
   {
     "id": "Q10",
@@ -1021,7 +1021,7 @@
       "ENG-SOP-03#c03"
     ],
     "passed": true,
-    "latency_ms": 63.45
+    "latency_ms": 36.62
   },
   {
     "id": "Q11",
@@ -1045,7 +1045,7 @@
       "SEC-POL-04#c03"
     ],
     "passed": true,
-    "latency_ms": 59.01
+    "latency_ms": 104.95
   },
   {
     "id": "Q12",
@@ -1069,7 +1069,7 @@
       "SEC-POL-07#c04"
     ],
     "passed": true,
-    "latency_ms": 93.59
+    "latency_ms": 45.91
   },
   {
     "id": "Q13",
@@ -1094,7 +1094,7 @@
       "SEC-IR-01#c04"
     ],
     "passed": true,
-    "latency_ms": 116.87
+    "latency_ms": 74.19
   },
   {
     "id": "Q14",
@@ -1119,7 +1119,7 @@
       "HR-POL-01#c01"
     ],
     "passed": true,
-    "latency_ms": 112.14
+    "latency_ms": 64.11
   },
   {
     "id": "Q15",
@@ -1143,7 +1143,7 @@
       "HR-POL-01#c02"
     ],
     "passed": true,
-    "latency_ms": 152.95
+    "latency_ms": 49.07
   },
   {
     "id": "Q16",
@@ -1168,7 +1168,7 @@
       "HR-POL-05#c03"
     ],
     "passed": true,
-    "latency_ms": 154.39
+    "latency_ms": 55.36
   },
   {
     "id": "Q17",
@@ -1192,7 +1192,7 @@
       "OPS-SLA-02#c01"
     ],
     "passed": true,
-    "latency_ms": 151.47
+    "latency_ms": 48.55
   },
   {
     "id": "Q18",
@@ -1216,7 +1216,7 @@
       "OPS-SLA-02#c02"
     ],
     "passed": true,
-    "latency_ms": 128.88
+    "latency_ms": 38.95
   },
   {
     "id": "Q19",
@@ -1241,7 +1241,7 @@
       "ENG-SOP-08#c03"
     ],
     "passed": false,
-    "latency_ms": 204.32
+    "latency_ms": 37.35
   },
   {
     "id": "Q20",
@@ -1265,7 +1265,7 @@
       "OPS-SOP-05#c00"
     ],
     "passed": false,
-    "latency_ms": 117.14
+    "latency_ms": 46.13
   },
   {
     "id": "Q21",
@@ -1289,7 +1289,7 @@
       "SEC-POL-04#c01"
     ],
     "passed": true,
-    "latency_ms": 64.88
+    "latency_ms": 42.06
   },
   {
     "id": "Q22",
@@ -1313,7 +1313,7 @@
       "SEC-POL-07#c00"
     ],
     "passed": true,
-    "latency_ms": 60.6
+    "latency_ms": 36.72
   },
   {
     "id": "Q23",
@@ -1337,7 +1337,7 @@
       "SEC-AI-02#c00"
     ],
     "passed": false,
-    "latency_ms": 49.28
+    "latency_ms": 27.78
   },
   {
     "id": "Q24",
@@ -1361,7 +1361,7 @@
       "HR-POL-01#c03"
     ],
     "passed": true,
-    "latency_ms": 70.86
+    "latency_ms": 39.81
   },
   {
     "id": "Q25",
@@ -1386,7 +1386,7 @@
       "FIN-POL-03#c02"
     ],
     "passed": true,
-    "latency_ms": 57.37
+    "latency_ms": 56.19
   },
   {
     "id": "Q26",
@@ -1410,7 +1410,7 @@
       "FIN-POL-06#c03"
     ],
     "passed": true,
-    "latency_ms": 87.91
+    "latency_ms": 48.37
   },
   {
     "id": "Q27",
@@ -1434,7 +1434,7 @@
       "ENG-SOP-03#c00"
     ],
     "passed": false,
-    "latency_ms": 216.14
+    "latency_ms": 109.91
   },
   {
     "id": "Q28",
@@ -1458,7 +1458,7 @@
       "OPS-SOP-05#c02"
     ],
     "passed": true,
-    "latency_ms": 40.55
+    "latency_ms": 76.92
   },
   {
     "id": "Q29",
@@ -1473,7 +1473,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 84.43
+    "latency_ms": 42.45
   },
   {
     "id": "Q30",
@@ -1488,7 +1488,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 34.27
+    "latency_ms": 48.24
   },
   {
     "id": "Q31",
@@ -1503,7 +1503,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 50.48
+    "latency_ms": 56.64
   },
   {
     "id": "Q32",
@@ -1518,7 +1518,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 83.59
+    "latency_ms": 56.96
   },
   {
     "id": "Q33",
@@ -1533,7 +1533,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 87.1
+    "latency_ms": 55.75
   },
   {
     "id": "Q34",
@@ -1548,7 +1548,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 93.03
+    "latency_ms": 133.15
   },
   {
     "id": "Q35",
@@ -1563,7 +1563,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 37.62
+    "latency_ms": 41.83
   },
   {
     "id": "Q01",
@@ -1587,7 +1587,7 @@
       "SEC-POL-04#c04"
     ],
     "passed": true,
-    "latency_ms": 181.93
+    "latency_ms": 79.55
   },
   {
     "id": "Q02",
@@ -1611,7 +1611,7 @@
       "SEC-POL-04#c05"
     ],
     "passed": true,
-    "latency_ms": 127.89
+    "latency_ms": 71.45
   },
   {
     "id": "Q03",
@@ -1635,7 +1635,7 @@
       "SEC-POL-07#c02"
     ],
     "passed": true,
-    "latency_ms": 155.5
+    "latency_ms": 68.77
   },
   {
     "id": "Q04",
@@ -1659,7 +1659,7 @@
       "SEC-IR-01#c02"
     ],
     "passed": true,
-    "latency_ms": 128.28
+    "latency_ms": 126.26
   },
   {
     "id": "Q05",
@@ -1683,7 +1683,7 @@
       "SEC-AI-02#c02"
     ],
     "passed": true,
-    "latency_ms": 220.45
+    "latency_ms": 55.56
   },
   {
     "id": "Q06",
@@ -1707,7 +1707,7 @@
       "FIN-POL-03#c02"
     ],
     "passed": true,
-    "latency_ms": 88.53
+    "latency_ms": 59.91
   },
   {
     "id": "Q07",
@@ -1732,7 +1732,7 @@
       "FIN-POL-03#c03"
     ],
     "passed": true,
-    "latency_ms": 142.69
+    "latency_ms": 63.61
   },
   {
     "id": "Q08",
@@ -1756,7 +1756,7 @@
       "FIN-POL-06#c01"
     ],
     "passed": true,
-    "latency_ms": 144.24
+    "latency_ms": 53.83
   },
   {
     "id": "Q09",
@@ -1780,7 +1780,7 @@
       "OPS-SLA-02#c00"
     ],
     "passed": true,
-    "latency_ms": 119.67
+    "latency_ms": 57.36
   },
   {
     "id": "Q10",
@@ -1804,7 +1804,7 @@
       "ENG-SOP-03#c03"
     ],
     "passed": true,
-    "latency_ms": 121.39
+    "latency_ms": 69.07
   },
   {
     "id": "Q11",
@@ -1828,7 +1828,7 @@
       "SEC-POL-04#c03"
     ],
     "passed": true,
-    "latency_ms": 94.01
+    "latency_ms": 120.43
   },
   {
     "id": "Q12",
@@ -1852,7 +1852,7 @@
       "SEC-POL-07#c04"
     ],
     "passed": true,
-    "latency_ms": 56.07
+    "latency_ms": 101.41
   },
   {
     "id": "Q13",
@@ -1877,7 +1877,7 @@
       "SEC-IR-01#c04"
     ],
     "passed": true,
-    "latency_ms": 120.99
+    "latency_ms": 90.12
   },
   {
     "id": "Q14",
@@ -1902,7 +1902,7 @@
       "HR-POL-01#c01"
     ],
     "passed": true,
-    "latency_ms": 91.0
+    "latency_ms": 84.52
   },
   {
     "id": "Q15",
@@ -1926,7 +1926,7 @@
       "HR-POL-01#c02"
     ],
     "passed": true,
-    "latency_ms": 97.28
+    "latency_ms": 66.05
   },
   {
     "id": "Q16",
@@ -1951,7 +1951,7 @@
       "HR-POL-05#c03"
     ],
     "passed": true,
-    "latency_ms": 105.57
+    "latency_ms": 79.24
   },
   {
     "id": "Q17",
@@ -1975,7 +1975,7 @@
       "OPS-SLA-02#c01"
     ],
     "passed": true,
-    "latency_ms": 68.45
+    "latency_ms": 68.37
   },
   {
     "id": "Q18",
@@ -1999,7 +1999,7 @@
       "OPS-SLA-02#c02"
     ],
     "passed": true,
-    "latency_ms": 83.87
+    "latency_ms": 58.61
   },
   {
     "id": "Q19",
@@ -2024,7 +2024,7 @@
       "ENG-SOP-08#c03"
     ],
     "passed": true,
-    "latency_ms": 134.94
+    "latency_ms": 82.69
   },
   {
     "id": "Q20",
@@ -2048,7 +2048,7 @@
       "OPS-SOP-05#c00"
     ],
     "passed": true,
-    "latency_ms": 88.72
+    "latency_ms": 100.33
   },
   {
     "id": "Q21",
@@ -2072,7 +2072,7 @@
       "SEC-POL-04#c01"
     ],
     "passed": true,
-    "latency_ms": 72.58
+    "latency_ms": 78.21
   },
   {
     "id": "Q22",
@@ -2096,7 +2096,7 @@
       "SEC-POL-07#c00"
     ],
     "passed": true,
-    "latency_ms": 57.02
+    "latency_ms": 51.33
   },
   {
     "id": "Q23",
@@ -2120,7 +2120,7 @@
       "SEC-AI-02#c00"
     ],
     "passed": true,
-    "latency_ms": 73.99
+    "latency_ms": 79.47
   },
   {
     "id": "Q24",
@@ -2144,7 +2144,7 @@
       "HR-POL-01#c03"
     ],
     "passed": true,
-    "latency_ms": 68.74
+    "latency_ms": 77.43
   },
   {
     "id": "Q25",
@@ -2169,7 +2169,7 @@
       "FIN-POL-03#c02"
     ],
     "passed": true,
-    "latency_ms": 68.86
+    "latency_ms": 76.1
   },
   {
     "id": "Q26",
@@ -2193,7 +2193,7 @@
       "FIN-POL-06#c03"
     ],
     "passed": true,
-    "latency_ms": 56.7
+    "latency_ms": 63.74
   },
   {
     "id": "Q27",
@@ -2217,7 +2217,7 @@
       "ENG-SOP-03#c00"
     ],
     "passed": true,
-    "latency_ms": 81.36
+    "latency_ms": 83.03
   },
   {
     "id": "Q28",
@@ -2241,7 +2241,7 @@
       "OPS-SOP-05#c02"
     ],
     "passed": true,
-    "latency_ms": 68.6
+    "latency_ms": 83.3
   },
   {
     "id": "Q29",
@@ -2256,7 +2256,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 59.71
+    "latency_ms": 53.56
   },
   {
     "id": "Q30",
@@ -2271,7 +2271,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 89.05
+    "latency_ms": 64.02
   },
   {
     "id": "Q31",
@@ -2286,7 +2286,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 73.44
+    "latency_ms": 96.24
   },
   {
     "id": "Q32",
@@ -2301,7 +2301,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 110.51
+    "latency_ms": 126.99
   },
   {
     "id": "Q33",
@@ -2316,7 +2316,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 51.92
+    "latency_ms": 97.88
   },
   {
     "id": "Q34",
@@ -2331,7 +2331,7 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 68.28
+    "latency_ms": 82.71
   },
   {
     "id": "Q35",
@@ -2346,6 +2346,6 @@
     "mrr": null,
     "citation_precision": null,
     "passed": true,
-    "latency_ms": 64.36
+    "latency_ms": 86.49
   }
 ]
