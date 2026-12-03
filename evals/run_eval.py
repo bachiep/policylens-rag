@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import os
+import random
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -11,7 +13,11 @@ from typing import Any, Literal
 import numpy as np
 
 from policylens.config import Settings
-from policylens.generation.llm_client import LocalExtractiveLLMClient
+from policylens.generation.llm_client import (
+    BaseLLMClient,
+    LocalExtractiveLLMClient,
+    build_llm_client,
+)
 from policylens.generation.schemas import QueryRequest
 from policylens.generation.service import RagPipelineService
 from policylens.ingestion.pipeline import IdempotentIngestionPipeline
@@ -24,6 +30,8 @@ from policylens.retrieval.reranker import LocalCrossScorerReranker
 from policylens.retrieval.vector_store import QdrantVectorStore
 
 EvalMode = Literal["dense_only", "hybrid_rrf", "hybrid_rrf_rerank"]
+BOOTSTRAP_RESAMPLES = 1000
+BOOTSTRAP_SEED = 42
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,9 @@ class ModeBenchmarkMetrics:
     p95_latency_ms: float
     avg_total_tokens: float
     est_cloud_cost_per_1k_usd: float
+    hit_rate_at_5_ci95: list[float] = field(default_factory=list)
+    mrr_at_10_ci95: list[float] = field(default_factory=list)
+    by_language: dict[str, dict[str, float | int]] = field(default_factory=dict)
 
 
 def load_eval_dataset(path: Path = Path("evals/dataset.jsonl")) -> list[EvalSample]:
@@ -85,6 +96,156 @@ def load_eval_dataset(path: Path = Path("evals/dataset.jsonl")) -> list[EvalSamp
     return samples
 
 
+def compute_paired_bootstrap(
+    mode_vectors: dict[str, dict[str, list[float]]],
+    *,
+    n_resamples: int = BOOTSTRAP_RESAMPLES,
+    seed: int = BOOTSTRAP_SEED,
+) -> dict[str, Any]:
+    """Compute deterministic paired bootstrap 95% CIs per mode and vs dense_only."""
+    if n_resamples < 1:
+        raise ValueError("n_resamples must be >= 1.")
+
+    modes = list(mode_vectors.keys())
+    if not modes:
+        return {}
+
+    n_queries = len(mode_vectors[modes[0]]["hit_rate_at_5"])
+    if n_queries == 0:
+        return {}
+
+    for mode in modes:
+        if (
+            len(mode_vectors[mode]["hit_rate_at_5"]) != n_queries
+            or len(mode_vectors[mode]["mrr_at_10"]) != n_queries
+        ):
+            raise ValueError(f"Mismatched answerable query vector length for mode '{mode}'.")
+
+    rng = random.Random(seed)
+    sampled_hits: dict[str, list[float]] = {m: [] for m in modes}
+    sampled_mrrs: dict[str, list[float]] = {m: [] for m in modes}
+
+    delta_specs = [
+        ("hybrid_rrf_vs_dense_only", "hybrid_rrf", "dense_only"),
+        ("hybrid_rrf_rerank_vs_dense_only", "hybrid_rrf_rerank", "dense_only"),
+    ]
+    active_deltas = [
+        (key, lhs, rhs)
+        for key, lhs, rhs in delta_specs
+        if lhs in mode_vectors and rhs in mode_vectors
+    ]
+    sampled_hit_deltas: dict[str, list[float]] = {key: [] for key, _, _ in active_deltas}
+    sampled_mrr_deltas: dict[str, list[float]] = {key: [] for key, _, _ in active_deltas}
+
+    for _ in range(n_resamples):
+        indices = [rng.randrange(n_queries) for _ in range(n_queries)]
+        iter_hit_mean: dict[str, float] = {}
+        iter_mrr_mean: dict[str, float] = {}
+        for mode in modes:
+            h_vec = mode_vectors[mode]["hit_rate_at_5"]
+            r_vec = mode_vectors[mode]["mrr_at_10"]
+            h_mean = sum(h_vec[idx] for idx in indices) / n_queries
+            r_mean = sum(r_vec[idx] for idx in indices) / n_queries
+            sampled_hits[mode].append(h_mean)
+            sampled_mrrs[mode].append(r_mean)
+            iter_hit_mean[mode] = h_mean
+            iter_mrr_mean[mode] = r_mean
+
+        for key, lhs, rhs in active_deltas:
+            sampled_hit_deltas[key].append(iter_hit_mean[lhs] - iter_hit_mean[rhs])
+            sampled_mrr_deltas[key].append(iter_mrr_mean[lhs] - iter_mrr_mean[rhs])
+
+    def _ci95(values: list[float]) -> list[float]:
+        low, high = np.percentile(values, [2.5, 97.5])
+        return [round(float(low), 4), round(float(high), 4)]
+
+    per_mode: dict[str, Any] = {}
+    for mode in modes:
+        h_vec = mode_vectors[mode]["hit_rate_at_5"]
+        r_vec = mode_vectors[mode]["mrr_at_10"]
+        per_mode[mode] = {
+            "hit_rate_at_5": {
+                "mean": round(float(np.mean(h_vec)), 4),
+                "ci95": _ci95(sampled_hits[mode]),
+            },
+            "mrr_at_10": {
+                "mean": round(float(np.mean(r_vec)), 4),
+                "ci95": _ci95(sampled_mrrs[mode]),
+            },
+        }
+
+    paired_deltas: dict[str, Any] = {}
+    for key, lhs, rhs in active_deltas:
+        lhs_hit = float(np.mean(mode_vectors[lhs]["hit_rate_at_5"]))
+        rhs_hit = float(np.mean(mode_vectors[rhs]["hit_rate_at_5"]))
+        lhs_mrr = float(np.mean(mode_vectors[lhs]["mrr_at_10"]))
+        rhs_mrr = float(np.mean(mode_vectors[rhs]["mrr_at_10"]))
+        paired_deltas[key] = {
+            "comparison": f"{lhs} - {rhs}",
+            "hit_rate_at_5_delta": round(lhs_hit - rhs_hit, 4),
+            "hit_rate_at_5_ci95": _ci95(sampled_hit_deltas[key]),
+            "mrr_at_10_delta": round(lhs_mrr - rhs_mrr, 4),
+            "mrr_at_10_ci95": _ci95(sampled_mrr_deltas[key]),
+        }
+
+    return {
+        "n_resamples": n_resamples,
+        "seed": seed,
+        "confidence_level": 0.95,
+        "answerable_queries": n_queries,
+        "per_mode": per_mode,
+        "paired_deltas": paired_deltas,
+    }
+
+
+def compute_language_breakdown(
+    mode_rows: list[dict[str, Any]],
+    exact_mrr_by_id: dict[str, float] | None = None,
+) -> dict[str, dict[str, float | int]]:
+    """Compute per-language (vi vs en) HitRate@5, MRR@10, AbstentionAcc, and query counts."""
+    languages: list[str] = []
+    for preferred in ("vi", "en"):
+        if any(row.get("language") == preferred for row in mode_rows):
+            languages.append(preferred)
+    for row in mode_rows:
+        lang = str(row.get("language", "")).strip()
+        if lang and lang not in languages:
+            languages.append(lang)
+
+    breakdown: dict[str, dict[str, float | int]] = {}
+    for lang in languages:
+        lang_rows = [r for r in mode_rows if r.get("language") == lang]
+        ans_rows = [r for r in lang_rows if not r.get("is_unanswerable")]
+        trap_rows = [r for r in lang_rows if r.get("is_unanswerable")]
+
+        hits = [float(r["hit_at_5"]) for r in ans_rows if r.get("hit_at_5") is not None]
+        mrrs = [
+            (
+                exact_mrr_by_id[str(r["id"])]
+                if exact_mrr_by_id and str(r.get("id")) in exact_mrr_by_id
+                else float(r["mrr"])
+            )
+            for r in ans_rows
+            if r.get("mrr") is not None
+        ]
+        abstention_correct = sum(
+            1
+            for r in lang_rows
+            if (bool(r.get("is_unanswerable")) and bool(r.get("is_abstained")))
+            or (not bool(r.get("is_unanswerable")) and not bool(r.get("is_abstained")))
+        )
+        n_total = max(1, len(lang_rows))
+        breakdown[lang] = {
+            "total_queries": len(lang_rows),
+            "answerable_queries": len(ans_rows),
+            "trap_queries": len(trap_rows),
+            "hit_rate_at_5": round(float(np.mean(hits)) if hits else 0.0, 4),
+            "mrr_at_10": round(float(np.mean(mrrs)) if mrrs else 0.0, 4),
+            "abstention_accuracy": round(abstention_correct / n_total, 4),
+        }
+    return breakdown
+
+
 async def _retrieve_top_10(
     service: RagPipelineService,
     query: str,
@@ -104,10 +265,12 @@ async def _evaluate_mode(
     service: RagPipelineService,
     samples: list[EvalSample],
     mode: EvalMode,
-) -> tuple[ModeBenchmarkMetrics, list[dict[str, Any]]]:
+    cost_reference_model: str = "gpt-4o-mini",
+) -> tuple[ModeBenchmarkMetrics, list[dict[str, Any]], dict[str, list[float]]]:
     hits_at_5: list[float] = []
     recalls_at_5: list[float] = []
     mrrs_at_10: list[float] = []
+    exact_mrr_by_id: dict[str, float] = {}
     citation_precisions: list[float] = []
     keyword_recalls: list[float] = []
     abstention_correct = 0
@@ -134,7 +297,7 @@ async def _evaluate_mode(
             estimate_cost_usd(
                 answer.usage.prompt_tokens,
                 answer.usage.completion_tokens,
-                model_name="gpt-4o-mini",
+                model_name=cost_reference_model,
             )
         )
 
@@ -175,6 +338,7 @@ async def _evaluate_mode(
                 rr = 1.0 / rank
                 break
         mrrs_at_10.append(rr)
+        exact_mrr_by_id[sample.id] = rr
 
         if answer.is_abstained:
             false_abstentions += 1
@@ -237,6 +401,7 @@ async def _evaluate_mode(
     p50 = float(np.percentile(latencies_ms, 50))
     p95 = float(np.percentile(latencies_ms, 95))
     avg_cost_per_1k = float(np.mean(cloud_costs)) * 1000.0
+    by_language = compute_language_breakdown(per_query_rows, exact_mrr_by_id=exact_mrr_by_id)
 
     summary = ModeBenchmarkMetrics(
         mode=mode,
@@ -255,8 +420,13 @@ async def _evaluate_mode(
         p95_latency_ms=round(p95, 2),
         avg_total_tokens=round(float(np.mean(total_tokens_list)), 1),
         est_cloud_cost_per_1k_usd=round(avg_cost_per_1k, 4),
+        by_language=by_language,
     )
-    return summary, per_query_rows
+    vectors = {
+        "hit_rate_at_5": hits_at_5,
+        "mrr_at_10": mrrs_at_10,
+    }
+    return summary, per_query_rows, vectors
 
 
 async def run_benchmark(
@@ -264,12 +434,27 @@ async def run_benchmark(
     corpus_dir: Path = Path("data/sample"),
     output_dir: Path | None = Path("evals/results"),
     embedding_provider: str | None = None,
+    llm_provider: str | None = None,
+    llm_client: BaseLLMClient | None = None,
+    env_file: str | Path | None = None,
 ) -> list[ModeBenchmarkMetrics]:
     """Run all 3 retrieval configurations against the benchmark dataset in memory."""
     samples = load_eval_dataset(dataset_path)
-    overrides: dict[str, Any] = {"_env_file": None, "qdrant_path": ":memory:"}
+
+    requested_llm_provider = llm_provider or os.getenv("LLM_PROVIDER", "local")
+    effective_env_file: str | Path | None = env_file
+    if effective_env_file is None and requested_llm_provider != "local" and Path(".env").exists():
+        effective_env_file = ".env"
+
+    overrides: dict[str, Any] = {
+        "_env_file": effective_env_file,
+        "qdrant_path": ":memory:",
+    }
     if embedding_provider is not None:
         overrides["embedding_provider"] = embedding_provider
+    if llm_provider is not None:
+        overrides["llm_provider"] = llm_provider
+
     settings = Settings(**overrides)
     embedder = build_embedding_provider(settings)
     store = QdrantVectorStore(settings=settings, embedder=embedder)
@@ -292,58 +477,126 @@ async def run_benchmark(
         )
         retriever.sync_bm25_from_store()
 
+        if llm_client is not None:
+            active_llm = llm_client
+        elif settings.llm_provider == "local":
+            active_llm = LocalExtractiveLLMClient()
+        else:
+            active_llm = build_llm_client(settings)
+            if isinstance(active_llm, LocalExtractiveLLMClient):
+                raise RuntimeError(
+                    f"LLM_PROVIDER='{settings.llm_provider}' requires an API key / endpoint "
+                    "configured in environment or .env to run cloud evaluation."
+                )
+
+        cost_ref_model = (
+            "gpt-4o-mini"
+            if active_llm.model_name.startswith("local-")
+            else active_llm.model_name
+        )
+
         service = RagPipelineService(
             settings=settings,
             retriever=retriever,
             reranker=LocalCrossScorerReranker(),
             abstention_guard=AbstentionGuard(score_threshold=settings.abstention_threshold),
-            llm_client=LocalExtractiveLLMClient(),
+            llm_client=active_llm,
         )
 
         modes: tuple[EvalMode, ...] = ("dense_only", "hybrid_rrf", "hybrid_rrf_rerank")
         # Warm up dense embedding model once so cold start does not skew dense_only latency.
         await embedder.embed_query("warmup")
-        results: list[ModeBenchmarkMetrics] = []
+        raw_results: list[ModeBenchmarkMetrics] = []
         all_per_query: list[dict[str, Any]] = []
+        mode_vectors: dict[str, dict[str, list[float]]] = {}
+
         for mode in modes:
-            metrics, mode_rows = await _evaluate_mode(service, samples, mode)
-            results.append(metrics)
+            metrics, mode_rows, vectors = await _evaluate_mode(
+                service,
+                samples,
+                mode,
+                cost_reference_model=cost_ref_model,
+            )
+            raw_results.append(metrics)
             all_per_query.extend(mode_rows)
+            mode_vectors[mode] = vectors
+
+        paired_bootstrap = compute_paired_bootstrap(
+            mode_vectors,
+            n_resamples=BOOTSTRAP_RESAMPLES,
+            seed=BOOTSTRAP_SEED,
+        )
+        results: list[ModeBenchmarkMetrics] = []
+        language_breakdown: dict[str, dict[str, dict[str, float | int]]] = {}
+        per_mode_boot = paired_bootstrap.get("per_mode", {})
+        for r in raw_results:
+            m_boot = per_mode_boot.get(r.mode, {})
+            enriched = replace(
+                r,
+                hit_rate_at_5_ci95=list(m_boot.get("hit_rate_at_5", {}).get("ci95", [])),
+                mrr_at_10_ci95=list(m_boot.get("mrr_at_10", {}).get("ci95", [])),
+            )
+            results.append(enriched)
+            language_breakdown[r.mode] = enriched.by_language
 
         if output_dir is not None:
             output_dir.mkdir(parents=True, exist_ok=True)
+            embedder_label = getattr(embedder, "model_name", embedder.embedder_id)
+            metadata_payload = {
+                "generated_at": datetime.now(UTC).isoformat(),
+                "embedding_provider": settings.embedding_provider,
+                "embedding_model": embedder_label,
+                "embedding_dim": embedder.dimension,
+                "llm_provider": settings.llm_provider,
+                "llm_model": active_llm.model_name,
+                "abstention_threshold": settings.abstention_threshold,
+                "dataset_queries": len(samples),
+                "bootstrap_resamples": BOOTSTRAP_RESAMPLES,
+                "bootstrap_seed": BOOTSTRAP_SEED,
+            }
+            summary_payload = {
+                "modes": [asdict(r) for r in results],
+                "paired_bootstrap": paired_bootstrap,
+                "language_breakdown": language_breakdown,
+                "metadata": metadata_payload,
+            }
+            report_text = format_markdown_report(
+                results,
+                embedder_label=embedder_label,
+                paired_bootstrap=paired_bootstrap,
+                llm_provider=settings.llm_provider,
+                llm_model=active_llm.model_name,
+            )
+
             json_path = output_dir / "benchmark_summary.json"
             md_path = output_dir / "benchmark_report.md"
             per_query_path = output_dir / "per_query_results.json"
             metadata_path = output_dir / "eval_metadata.json"
 
-            embedder_label = getattr(embedder, "model_name", embedder.embedder_id)
-            json_path.write_text(
-                json.dumps([asdict(r) for r in results], indent=2),
-                encoding="utf-8",
-            )
-            per_query_path.write_text(
-                json.dumps(all_per_query, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            metadata_path.write_text(
-                json.dumps(
-                    {
-                        "generated_at": datetime.now(UTC).isoformat(),
-                        "embedding_provider": settings.embedding_provider,
-                        "embedding_model": embedder_label,
-                        "embedding_dim": embedder.dimension,
-                        "abstention_threshold": settings.abstention_threshold,
-                        "dataset_queries": len(samples),
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-            md_path.write_text(
-                format_markdown_report(results, embedder_label=embedder_label),
-                encoding="utf-8",
-            )
+            if settings.llm_provider != "local":
+                cloud_slug = settings.llm_provider.lower()
+                cloud_json_path = output_dir / f"cloud_{cloud_slug}_summary.json"
+                cloud_md_path = output_dir / f"cloud_{cloud_slug}_report.md"
+                cloud_json_path.write_text(
+                    json.dumps(summary_payload, indent=2),
+                    encoding="utf-8",
+                )
+                cloud_md_path.write_text(report_text, encoding="utf-8")
+
+            if settings.llm_provider == "local" or not json_path.exists():
+                json_path.write_text(
+                    json.dumps(summary_payload, indent=2),
+                    encoding="utf-8",
+                )
+                per_query_path.write_text(
+                    json.dumps(all_per_query, indent=2, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                metadata_path.write_text(
+                    json.dumps(metadata_payload, indent=2),
+                    encoding="utf-8",
+                )
+                md_path.write_text(report_text, encoding="utf-8")
 
         return results
     finally:
@@ -352,9 +605,17 @@ async def run_benchmark(
 
 def format_markdown_report(
     results: list[ModeBenchmarkMetrics],
-    embedder_label: str = "fastembed/paraphrase-multilingual-MiniLM-L12-v2",
+    embedder_label: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    paired_bootstrap: dict[str, Any] | None = None,
+    llm_provider: str = "local",
+    llm_model: str = "local-extractive-v1",
 ) -> str:
-    """Format benchmark results into a reproducible Markdown comparison table."""
+    """Format benchmark results, paired bootstrap 95% CIs, and VI/EN breakdown into Markdown."""
+    llm_desc = (
+        "extractive synthesizer ($0.00 API cost)"
+        if llm_provider == "local"
+        else f"cloud LLM `{llm_provider}` (`{llm_model}`)"
+    )
     lines = [
         "# PolicyLens RAG Evaluation Report",
         "",
@@ -363,10 +624,7 @@ def format_markdown_report(
             f"{results[0].answerable_queries} bilingual in-scope + "
             f"{results[0].trap_queries} out-of-scope abstention traps)"
         ),
-        (
-            f"- **Mode:** Quantized CPU ONNX / local embeddings (`{embedder_label}`) + "
-            "extractive synthesizer ($0.00 API cost)"
-        ),
+        f"- **Mode:** Quantized CPU ONNX / local embeddings (`{embedder_label}`) + {llm_desc}",
         "",
         (
             "| Configuration | HitRate@5 | Recall@5 | MRR@10 | CitationPrecision | "
@@ -381,12 +639,118 @@ def format_markdown_report(
             f"{r.abstention_accuracy:.4f} | {r.p50_latency_ms:.2f} | "
             f"{r.p95_latency_ms:.2f} | ${r.est_cloud_cost_per_1k_usd:.4f} |"
         )
+
+    has_ci = any(r.hit_rate_at_5_ci95 and r.mrr_at_10_ci95 for r in results)
+    if has_ci or paired_bootstrap:
+        n_boot = (
+            paired_bootstrap.get("n_resamples", BOOTSTRAP_RESAMPLES)
+            if paired_bootstrap
+            else BOOTSTRAP_RESAMPLES
+        )
+        seed_boot = (
+            paired_bootstrap.get("seed", BOOTSTRAP_SEED)
+            if paired_bootstrap
+            else BOOTSTRAP_SEED
+        )
+        lines.extend(
+            [
+                "",
+                (
+                    f"## Paired Bootstrap 95% Confidence Intervals "
+                    f"(`{n_boot:,}` resamples, `seed={seed_boot}`, "
+                    f"`n={results[0].answerable_queries}` in-scope queries)"
+                ),
+                "",
+                (
+                    "| Configuration / Comparison | HitRate@5 (Mean) | "
+                    "HitRate@5 95% CI | MRR@10 (Mean) | MRR@10 95% CI |"
+                ),
+                "| :--- | :---: | :---: | :---: | :---: |",
+            ]
+        )
+        for r in results:
+            h_ci = (
+                f"[{r.hit_rate_at_5_ci95[0]:.4f}, {r.hit_rate_at_5_ci95[1]:.4f}]"
+                if len(r.hit_rate_at_5_ci95) == 2
+                else "N/A"
+            )
+            m_ci = (
+                f"[{r.mrr_at_10_ci95[0]:.4f}, {r.mrr_at_10_ci95[1]:.4f}]"
+                if len(r.mrr_at_10_ci95) == 2
+                else "N/A"
+            )
+            lines.append(
+                f"| `{r.mode}` | {r.hit_rate_at_5:.4f} | `{h_ci}` | "
+                f"{r.mrr_at_10:.4f} | `{m_ci}` |"
+            )
+        if paired_bootstrap and paired_bootstrap.get("paired_deltas"):
+            for delta_info in paired_bootstrap["paired_deltas"].values():
+                comp = delta_info["comparison"]
+                h_delta = delta_info["hit_rate_at_5_delta"]
+                h_ci_vals = delta_info["hit_rate_at_5_ci95"]
+                m_delta = delta_info["mrr_at_10_delta"]
+                m_ci_vals = delta_info["mrr_at_10_ci95"]
+                lines.append(
+                    f"| `Δ ({comp})` | {h_delta:+.4f} | "
+                    f"`[{h_ci_vals[0]:+.4f}, {h_ci_vals[1]:+.4f}]` | "
+                    f"{m_delta:+.4f} | `[{m_ci_vals[0]:+.4f}, {m_ci_vals[1]:+.4f}]` |"
+                )
+
+    if any(r.by_language for r in results):
+        lines.extend(
+            [
+                "",
+                "## Per-Language Retrieval & Abstention Breakdown (`vi` vs `en`)",
+                "",
+                (
+                    "| Configuration | Language | Queries (In-Scope / Traps) | "
+                    "HitRate@5 | MRR@10 | AbstentionAcc |"
+                ),
+                "| :--- | :---: | :---: | :---: | :---: | :---: |",
+            ]
+        )
+        for r in results:
+            for lang, stats in r.by_language.items():
+                lines.append(
+                    f"| `{r.mode}` | `{lang}` | "
+                    f"{int(stats['total_queries'])} "
+                    f"({int(stats['answerable_queries'])} / {int(stats['trap_queries'])}) | "
+                    f"{float(stats['hit_rate_at_5']):.4f} | "
+                    f"{float(stats['mrr_at_10']):.4f} | "
+                    f"{float(stats['abstention_accuracy']):.4f} |"
+                )
+
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     results = asyncio.run(run_benchmark())
-    print(format_markdown_report(results))
+    provider = os.getenv("LLM_PROVIDER", "local").strip().lower() or "local"
+    summary_file = (
+        f"cloud_{provider}_summary.json"
+        if provider != "local"
+        else "benchmark_summary.json"
+    )
+    summary_path = Path("evals/results") / summary_file
+    paired_bootstrap: dict[str, Any] | None = None
+    embedder_label = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    llm_model = "local-extractive-v1"
+    if summary_path.exists():
+        loaded = json.loads(summary_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            paired_bootstrap = loaded.get("paired_bootstrap")
+            meta = loaded.get("metadata", {})
+            embedder_label = str(meta.get("embedding_model", embedder_label))
+            llm_model = str(meta.get("llm_model", llm_model))
+    print(
+        format_markdown_report(
+            results,
+            embedder_label=embedder_label,
+            paired_bootstrap=paired_bootstrap,
+            llm_provider=provider,
+            llm_model=llm_model,
+        )
+    )
 
 
 if __name__ == "__main__":

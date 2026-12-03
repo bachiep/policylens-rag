@@ -7,6 +7,36 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+_ALLOWED_GEMINI_FLASH_LITE_PREFIXES = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+)
+_LEGACY_GEMINI_PREFIXES = (
+    "gemini-1.5",
+    "gemini-2.0",
+    "gemini-2.5",
+    "gemini-3.5-flash",
+    "gemini-3.7-flash",
+)
+
+
+def resolve_gemini_model(configured_model: str | None) -> str:
+    """Resolve configured LLM model to a supported GA Gemini Interactions API v1 model."""
+    if configured_model is None:
+        return DEFAULT_GEMINI_MODEL
+    cleaned = configured_model.strip()
+    if not cleaned or cleaned.lower() == "gpt-4o-mini":
+        return DEFAULT_GEMINI_MODEL
+
+    unprefixed = cleaned.removeprefix("models/")
+    lowered = unprefixed.lower()
+    if lowered.startswith(_ALLOWED_GEMINI_FLASH_LITE_PREFIXES):
+        return unprefixed
+    if lowered.startswith(_LEGACY_GEMINI_PREFIXES):
+        return DEFAULT_GEMINI_MODEL
+    return unprefixed
+
 
 class Settings(BaseSettings):
     """Runtime settings for PolicyLens RAG API, storage, retrieval, and UI."""

@@ -71,11 +71,15 @@ def get_latest_evals(request: Request) -> LatestEvalsResponse:
 
     raw_summary: Any = json.loads(summary_path.read_text(encoding="utf-8"))
     modes: list[dict[str, Any]]
+    paired_bootstrap: dict[str, Any] = {}
+    language_breakdown: dict[str, Any] = {}
     metadata: dict[str, Any] = {}
     if isinstance(raw_summary, list):
         modes = [dict(item) for item in raw_summary]
     elif isinstance(raw_summary, dict):
         modes = [dict(item) for item in raw_summary.get("modes", [])]
+        paired_bootstrap = dict(raw_summary.get("paired_bootstrap", {}))
+        language_breakdown = dict(raw_summary.get("language_breakdown", {}))
         metadata = dict(raw_summary.get("metadata", {}))
     else:
         modes = []
@@ -84,6 +88,12 @@ def get_latest_evals(request: Request) -> LatestEvalsResponse:
     if meta_path.exists():
         metadata.update(json.loads(meta_path.read_text(encoding="utf-8")))
 
+    cloud_benchmarks: dict[str, Any] = {}
+    for cloud_path in sorted(results_dir.glob("cloud_*_summary.json")):
+        provider_key = cloud_path.name.removeprefix("cloud_").removesuffix("_summary.json")
+        if provider_key:
+            cloud_benchmarks[provider_key] = json.loads(cloud_path.read_text(encoding="utf-8"))
+
     per_query_path = results_dir / "per_query_results.json"
     per_query: list[dict[str, Any]] = []
     if per_query_path.exists():
@@ -91,7 +101,14 @@ def get_latest_evals(request: Request) -> LatestEvalsResponse:
         if isinstance(loaded, list):
             per_query = [dict(item) for item in loaded]
 
-    return LatestEvalsResponse(modes=modes, per_query=per_query, metadata=metadata)
+    return LatestEvalsResponse(
+        modes=modes,
+        paired_bootstrap=paired_bootstrap,
+        language_breakdown=language_breakdown,
+        cloud_benchmarks=cloud_benchmarks,
+        per_query=per_query,
+        metadata=metadata,
+    )
 
 
 @router.post("/query", response_model=GroundedAnswer)

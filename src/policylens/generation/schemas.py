@@ -167,9 +167,12 @@ class DocumentChunksResponse(BaseModel):
 
 
 class LatestEvalsResponse(BaseModel):
-    """Latest benchmark summary and per-query diagnostics."""
+    """Latest benchmark summary, bootstrap CIs, language breakdown, and diagnostics."""
 
     modes: list[dict[str, Any]]
+    paired_bootstrap: dict[str, Any] = Field(default_factory=dict)
+    language_breakdown: dict[str, Any] = Field(default_factory=dict)
+    cloud_benchmarks: dict[str, Any] = Field(default_factory=dict)
     per_query: list[dict[str, Any]] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
