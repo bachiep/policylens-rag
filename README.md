@@ -1,29 +1,24 @@
 # PolicyLens RAG — Bilingual Hybrid RAG & Citation Service
 
-> **One-sentence pitch:** Production-structured bilingual (Vietnamese/English) policy & SOP RAG service built with Python 3.13, FastAPI, Qdrant, quantized CPU ONNX multilingual embeddings (`fastembed`), BM25 Reciprocal Rank Fusion, pluggable reranking, two-layer hallucination abstention guardrails, a bespoke Swiss-minimalist RAG Studio Web UI, SSE streaming, and a Colab T4 Cross-Encoder fine-tuning notebook.
+Bilingual (Vietnamese/English) policy & SOP RAG service built with Python 3.13, FastAPI, Qdrant, quantized CPU ONNX embeddings (`fastembed`), BM25 Reciprocal Rank Fusion, pluggable reranking, two-layer hallucination abstention guardrails, a built-in RAG Studio web UI (`GET /`), SSE streaming, and a Colab T4 Cross-Encoder fine-tuning notebook.
 
 [![CI](https://github.com/bachiep/policylens-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/bachiep/policylens-rag/actions/workflows/ci.yml)
-![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)
-![Qdrant](https://img.shields.io/badge/Vector%20DB-Qdrant-DC244C?style=flat-square)
-![ONNX](https://img.shields.io/badge/Embeddings-fastembed%20ONNX-0EA5E9?style=flat-square)
-![BM25](https://img.shields.io/badge/Hybrid-BM25%20%2B%20RRF-6366F1?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
-## 1. Overview & Motivation
+## Overview
 
 - **Problem:** Enterprise engineering teams and employees query internal security, HR, finance, and DevOps SOPs across mixed Vietnamese and English documents. Naive vector-only RAG pipelines frequently miss exact policy codes (`SEC-POL-04`, `FIN-POL-03`, `OPS-SLA-02`) and numeric thresholds (`99.95%`, `350,000 VND`, `lock_timeout = 3s`), truncate long sections, fabricate answers on out-of-scope questions, and lack quantitative retrieval benchmarks.
 - **Solution:** PolicyLens separates document ingestion from online retrieval and grounded generation:
   1. Normalizes Unicode (`NFC`) and splits Markdown along heading hierarchies while preserving exact character spans (`char_start..char_end`).
   2. Combines **Quantized Multilingual CPU ONNX Dense Embeddings (`fastembed`)** in Qdrant + **Code-Aware BM25 (`rank-bm25`)** via **Reciprocal Rank Fusion (RRF)** and second-stage **Reranking**.
   3. Enforces **Dual-Layer Hallucination Control**: early retrieval abstention (`AbstentionGuard`) before generation plus strict `CitationSpan` chunk-ID verification after generation.
-  4. Ships a **Swiss Enterprise RAG Studio Web Console (`GET /`, v2.1.0)** with live SSE streaming, per-stage score bars (`Dense`, `BM25`, `RRF`, `Rerank`), source-span highlighting with abstention guardrail reset, an interactive **A/B Mode Compare** panel (`POST /v1/query/compare`), live policy upload, and a benchmark explorer—running **zero-Docker and `$0` API cost out-of-the-box**, while switching seamlessly via `.env` to Qdrant Server, OpenAI, Gemini, Ollama, Jina, or Cohere.
+  4. Ships a built-in **RAG Studio web UI (`GET /`)** with live SSE streaming, per-stage score bars (`Dense`, `BM25`, `RRF`, `Rerank`), source-span highlighting with abstention guardrail reset, an interactive **A/B Mode Compare** panel (`POST /v1/query/compare`), live policy upload, and a benchmark explorer—running zero-Docker and `$0` API cost out-of-the-box, while switching via `.env` to Qdrant Server, OpenAI, Gemini, Ollama, Jina, or Cohere.
 
 ---
 
-## 2. System Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -43,7 +38,7 @@ flowchart LR
     LLM --> Out["Pydantic GroundedAnswer / SSE\n+ Per-Stage Score Breakdown"]
 ```
 
-### Key Technical Highlights (What to Inspect)
+### Core Design Decisions
 - **Quantized Multilingual CPU ONNX Embeddings (`src/policylens/retrieval/embeddings.py`):** Lazy-cached `FastEmbedMultilingualProvider` (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, 384d quantized ONNX) executed non-blockingly via `asyncio.to_thread`, paired with automatic Qdrant collection dimension reconciliation (`src/policylens/retrieval/vector_store.py`) and deterministic `HashEmbeddingProvider` (`EMBEDDING_PROVIDER=hash`) for fast zero-download CI testing.
 - **Markdown-Aware Recursive Chunker & Live Ingestion (`src/policylens/ingestion/`, `POST /v1/documents/upload`):** Preserves parent heading breadcrumbs (`section_path`) and exact verbatim character spans (`doc.body[char_start:char_end] == chunk.text`), backed by SHA-256 idempotent ingestion and live BM25 resynchronization.
 - **Hybrid Retrieval & Policy-Code Preservation (`src/policylens/retrieval/`):** Custom tokenizer keeps hyphenated policy identifiers (`SEC-POL-04`), numeric limits (`350000`, `99.95%`), and Vietnamese diacritic tokens intact for `BM25Okapi`, fuses Top-K dense and sparse rankings via `reciprocal_rank_fusion`, and exposes `dense_score`, `bm25_score`, `rrf_score`, and `rerank_score` per citation.
@@ -52,7 +47,7 @@ flowchart LR
 
 ---
 
-## 3. Tech Stack
+## Tech Stack
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
@@ -60,13 +55,13 @@ flowchart LR
 | API & Schemas | FastAPI, Uvicorn, Pydantic v2, `pydantic-settings` | REST APIs, SSE `/v1/query/stream`, `/health`, static studio |
 | Embeddings & Vector/Sparse Search | `fastembed` (`onnxruntime`), `qdrant-client`, `rank-bm25`, `numpy` | Quantized multilingual ONNX cosine + BM25 sparse + RRF |
 | HTTP & Cloud Providers | `httpx` | Async OpenAI / Gemini / Ollama / Jina / Cohere adapters |
-| Web Consoles | Built-in Swiss RAG Studio (`GET /`) + optional Streamlit (`8501`) | Grounded Q&A, span highlighter, live ingestion, eval explorer |
+| Web Consoles | Built-in RAG Studio (`GET /`) + optional Streamlit (`8501`) | Grounded Q&A, span highlighter, live ingestion, eval explorer |
 | GPU Training Notebook | PyTorch AMP `fp16`, `sentence-transformers`, `optimum` | Colab/Kaggle T4 Cross-Encoder fine-tuning & INT8 ONNX export |
 | Testing & Tooling | `pytest`, `pytest-asyncio`, `ruff`, Docker Compose | Deterministic `$0` CI test suite, linting, containerized stack |
 
 ---
 
-## 4. Quick Start (Run Locally in < 3 Minutes)
+## Quick Start
 
 ### Prerequisites
 - Python **3.11+** (verified on Python **3.13.7** Windows & Linux, no C++ build tools or local Docker required)
@@ -134,7 +129,7 @@ curl -X POST http://localhost:8301/v1/query \
 
 ---
 
-## 5. Testing & Quantitative Evaluation (`evals/`)
+## Testing & Evaluation (`evals/`)
 
 ### Run Linter & Automated Test Suite (`$0` API Cost)
 ```bash
@@ -167,7 +162,7 @@ Measured output from `evals/results/benchmark_report.md` across `evals/dataset.j
 
 ---
 
-## 6. Project Structure
+## Project Structure
 
 ```text
 policylens-rag/
@@ -188,7 +183,7 @@ policylens-rag/
 │   ├── generation/              # Pydantic schemas, LLM clients, Markdown cleaner, citation verifier, SSE
 │   ├── api/                     # FastAPI app, GET / Studio UI, /health, /v1/* REST, A/B compare & SSE endpoints
 │   └── ui/
-│       ├── static/index.html    # Bespoke Swiss Enterprise RAG Studio web console (v2.1.0)
+│       ├── static/index.html    # Built-in RAG Studio web UI (GET /)
 │       └── app.py               # Optional Streamlit Citation Inspector (port 8501)
 ├── tests/                       # 38 unit & integration tests (37 hash-mode CI + 1 live ONNX smoke)
 ├── Dockerfile
@@ -198,7 +193,7 @@ policylens-rag/
 
 ---
 
-## 7. Tradeoffs & Production Roadmap
+## Tradeoffs & Limitations
 
 - **Single-process local Qdrant lock:** Default zero-Docker mode (`QdrantClient(path="./qdrant_storage")`) uses a file lock suitable for single-instance local development; switching `QDRANT_URL=http://localhost:6331` enables concurrent multi-worker API deployments against Qdrant Server.
 - **BM25 scale ceiling:** In-memory `BM25Okapi` syncs cleanly from Qdrant payloads for hundreds/thousands of internal policy chunks (<10 ms startup rebuild). At 100k+ chunks, migrating sparse retrieval to Qdrant native sparse vectors (SPLADE / BM25 server-side) avoids loading full corpus text into API memory.
